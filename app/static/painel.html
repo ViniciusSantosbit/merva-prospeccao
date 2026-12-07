@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MERVA - Painel de prospecção</title>
+<style>
+  :root {
+    --surface-0: #f6f6f4; --surface-1: #ffffff; --line: #e3e3e0;
+    --text: #1d1d1b; --text-2: #5c5c58; --bar: #257de0; --track: #efefef;
+    --good: #1f7a3d; --bad: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-0: #111111; --surface-1: #191919; --line: #2c2c2c;
+      --text: #ececea; --text-2: #a3a3a0; --bar: #338ced; --track: #383838;
+      --good: #4cbf6b; --bad: #f97066;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--surface-0); color: var(--text); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 20px 28px; border-bottom: 1px solid var(--line); background: var(--surface-1); }
+  h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 28px 48px; }
+  .auth { display: flex; gap: 8px; align-items: center; }
+  input, button { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-1); color: var(--text); }
+  button { cursor: pointer; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 28px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .tile .label { font-size: 13px; color: var(--text-2); }
+  .tile .value { font-size: 30px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tile .sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  section { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 20px; }
+  h2 { font-size: 15px; margin: 0 0 14px; font-weight: 600; }
+  .bars { display: grid; grid-template-columns: 160px 1fr 48px; gap: 8px 12px; align-items: center; font-size: 13px; }
+  .bars .name { color: var(--text-2); }
+  .bars .n { text-align: right; font-variant-numeric: tabular-nums; }
+  .track { height: 12px; position: relative; }
+  .fill { height: 12px; background: var(--bar); border-radius: 0 4px 4px 0; min-width: 0; }
+  .hit { position: absolute; inset: -6px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--text-2); font-weight: 500; }
+  .muted { color: var(--text-2); }
+  .msg { color: var(--bad); font-size: 13px; }
+  h3 { font-size: 13px; margin: 18px 0 6px; font-weight: 600; color: var(--text-2); }
+  .wa-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .wa-head h2 { margin: 0; }
+  .wa-actions { display: flex; gap: 8px; align-items: center; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); }
+  .conn { font-size: 13px; margin: 6px 0 14px; }
+  .ok { color: var(--good); } .bad { color: var(--bad); }
+  .tiles.small { margin-bottom: 8px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .tiles.small .value { font-size: 22px; }
+  #tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12); display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MERVA · Painel de prospecção</h1>
+  <form class="auth" id="auth">
+    <label for="key" class="muted">API key</label>
+    <input id="key" type="password" autocomplete="off" placeholder="X-API-Key">
+    <button type="submit">Atualizar</button>
+  </form>
+</header>
+<main>
+  <p class="msg" id="msg" role="alert"></p>
+  <div class="tiles" id="tiles"></div>
+
+  <section>
+    <h2>Contatos por status</h2>
+    <div class="bars" id="bars" aria-hidden="true"></div>
+    <details style="margin-top:12px"><summary class="muted">Ver como tabela</summary>
+      <table id="statusTable"><thead><tr><th>Status</th><th>Contatos</th></tr></thead><tbody></tbody></table>
+    </details>
+  </section>
+
+  <section id="wa">
+    <div class="wa-head">
+      <h2>WhatsApp (via n8n)</h2>
+      <div class="wa-actions">
+        <span id="waMode" class="badges"></span>
+        <button type="button" id="waToggle" hidden></button>
+      </div>
+    </div>
+    <p id="waConn" class="conn"></p>
+    <div class="tiles small" id="waTiles"></div>
+    <h3>Templates</h3>
+    <table id="waTemplates">
+      <thead><tr><th>Template</th><th>Nome na Meta</th><th>Idioma</th><th>Categoria</th><th>Status na Meta</th><th>Verificado em</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <h3>Histórico da automação</h3>
+    <table id="waEvents">
+      <thead><tr><th>Quando</th><th>Workflow</th><th>Evento</th><th>Resultado</th><th>Detalhe</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Respostas recentes</h2>
+    <table id="inbox">
+      <thead><tr><th>Quando</th><th>Escritório</th><th>Canal</th><th>Intenção (IA)</th><th>Resumo</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const LABELS = {
+  novo: "Novo", contatado: "Contatado", respondeu: "Respondeu", interessado: "Interessado",
+  contato_posterior: "Contato posterior", reuniao_agendada: "Reunião agendada",
+  recusou: "Recusou", descadastrado: "Descadastrado", invalido: "Inválido"
+};
+const keyInput = document.getElementById("key");
+keyInput.value = sessionStorage.getItem("merva_key") || "";
+const fmt = new Intl.NumberFormat("pt-BR");
+const pct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
+const tip = document.getElementById("tip");
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+async function api(path) {
+  const res = await fetch(path, { headers: { "X-API-Key": keyInput.value } });
+  if (res.status === 401) throw new Error("API key inválida.");
+  if (!res.ok) throw new Error(`Erro ${res.status} ao carregar ${path}`);
+  return res.json();
+}
+
+function tile(label, value, sub) {
+  return `<div class="tile"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</div>`;
+}
+
+async function load() {
+  const msg = document.getElementById("msg");
+  msg.textContent = "";
+  if (!keyInput.value) { msg.textContent = "Informe a API key para carregar o painel."; return; }
+  sessionStorage.setItem("merva_key", keyInput.value);
+  try {
+    const [m, inbox] = await Promise.all([api("/api/metrics"), api("/api/inbox?limit=15")]);
+    const sent = m.messages_sent.email + m.messages_sent.whatsapp;
+    document.getElementById("tiles").innerHTML =
+      tile("Contatos na base", fmt.format(m.contacts_total), `${fmt.format(m.contacts_reached)} já contatados`) +
+      tile("Mensagens enviadas", fmt.format(sent), `e-mail ${fmt.format(m.messages_sent.email)} · WhatsApp ${fmt.format(m.messages_sent.whatsapp)}`) +
+      tile("Enviadas hoje", `${fmt.format(m.messages_sent_today.email + m.messages_sent_today.whatsapp)}`,
+           `limites: e-mail ${m.daily_limits.email} · WhatsApp ${m.daily_limits.whatsapp}`) +
+      tile("Respostas", fmt.format(m.responses), `${pct.format(m.response_rate)} dos contatados responderam`) +
+      tile("Reuniões agendadas", fmt.format(m.meetings_scheduled)) +
+      tile("Descadastros e recusas", fmt.format(m.opt_outs), m.messages_failed ? `${fmt.format(m.messages_failed)} envios falharam` : "");
+
+    const entries = Object.entries(m.contacts_by_status);
+    const max = Math.max(1, ...entries.map(([, n]) => n));
+    document.getElementById("bars").innerHTML = entries.map(([k, n]) => `
+      <div class="name">${esc(LABELS[k] || k)}</div>
+      <div class="track"><div class="fill" style="width:${(n / max) * 100}%"></div>
+        <div class="hit" data-tip="${esc(LABELS[k] || k)}: ${fmt.format(n)} contato(s)"></div></div>
+      <div class="n">${fmt.format(n)}</div>`).join("");
+    document.querySelector("#statusTable tbody").innerHTML =
+      entries.map(([k, n]) => `<tr><td>${esc(LABELS[k] || k)}</td><td>${fmt.format(n)}</td></tr>`).join("");
+
+    document.querySelector("#inbox tbody").innerHTML = inbox.length ? inbox.map(r => `
+      <tr><td class="muted">${esc(new Date(r.created_at + (r.created_at.endsWith("Z") || r.created_at.includes("+") ? "" : "Z")).toLocaleString("pt-BR"))}</td>
+      <td>${esc(r.office_name)}</td><td>${esc(r.channel)}</td>
+      <td>${esc(r.ai_intent || "—")}</td><td>${esc(r.ai_summary || r.content)}</td></tr>`).join("")
+      : `<tr><td colspan="5" class="muted">Nenhuma resposta ainda.</td></tr>`;
+    loadWhatsApp().catch(err => { msg.textContent = err.message; });
+  } catch (err) {
+    msg.textContent = err.message;
+  }
+}
+
+function when(iso) {
+  if (!iso) return "—";
+  const s = String(iso);
+  return new Date(s + (s.endsWith("Z") || s.includes("+") ? "" : "Z")).toLocaleString("pt-BR");
+}
+
+const OUTCOME = { ok: "✓ ok", failed: "✕ falha", blocked: "⊘ bloqueado", deferred: "⏸ adiado", simulated: "◌ simulado" };
+let waPaused = false;
+
+async function loadWhatsApp() {
+  const s = await api("/api/whatsapp/status");
+  waPaused = s.paused;
+  document.getElementById("waMode").innerHTML =
+    `<span class="badge">${s.dry_run ? "◌ Simulação (dry-run)" : "● Envio real"}</span>` +
+    `<span class="badge">${s.paused ? "⏸ Pausada" : "▶ Ativa"}</span>` +
+    `<span class="badge">Execução: ${esc(s.dispatch)}</span>`;
+  const btn = document.getElementById("waToggle");
+  btn.hidden = false;
+  btn.textContent = s.paused ? "Retomar automação" : "Pausar automação";
+
+  const c = s.connection;
+  document.getElementById("waConn").innerHTML = !c
+    ? `<span class="muted">Conexão com a Meta ainda não verificada (o workflow 05 do n8n atualiza a cada hora).</span>`
+    : c.ok
+      ? `<span class="ok">✓ Conectado</span> · ${esc(c.verified_name || "")} ${esc(c.display_phone_number || "")}` +
+        ` · qualidade ${esc(c.quality_rating || "—")} <span class="muted">· verificado ${esc(when(c.checked_at))}</span>`
+      : `<span class="bad">✕ Sem conexão</span> · ${esc(c.error || "erro desconhecido")} <span class="muted">· ${esc(when(c.checked_at))}</span>`;
+
+  const k = s.counts;
+  document.getElementById("waTiles").innerHTML =
+    tile("Na fila", fmt.format(k.pending)) +
+    tile("Enviadas", fmt.format(k.sent)) +
+    tile("Entregues", fmt.format(k.delivered), `${fmt.format(k.read)} lidas`) +
+    tile("Recebidas", fmt.format(k.received)) +
+    tile("Falharam", fmt.format(k.failed), k.blocked ? `${fmt.format(k.blocked)} barradas pelas regras` : "") +
+    tile("Simuladas", fmt.format(k.simulated)) +
+    tile("Contatos autorizados", fmt.format(k.authorized_contacts)) +
+    tile("Contatos bloqueados", fmt.format(k.blocked_contacts));
+
+  document.querySelector("#waTemplates tbody").innerHTML = s.templates.length ? s.templates.map(t => {
+    const st = String(t.status || "");
+    const mark = st === "APPROVED" ? `<span class="ok">✓ ${esc(st)}</span>` : `<span class="bad">⊘ ${esc(st)}</span>`;
+    return `<tr><td>${esc(t.name)}${t.active ? "" : ' <span class="muted">(inativo)</span>'}</td><td>${esc(t.meta_name)}</td>
+      <td>${esc(t.language || "pt_BR")}</td><td>${esc(t.category || "—")}</td><td>${mark}</td><td class="muted">${esc(when(t.checked_at))}</td></tr>`;
+  }).join("") : `<tr><td colspan="6" class="muted">Nenhum template de WhatsApp cadastrado.</td></tr>`;
+
+  document.querySelector("#waEvents tbody").innerHTML = s.events.length ? s.events.map(e => `
+    <tr><td class="muted">${esc(when(e.created_at))}</td><td>${esc(e.workflow)}</td><td>${esc(e.event)}</td>
+    <td class="${e.outcome === "ok" ? "ok" : (e.outcome === "failed" || e.outcome === "blocked") ? "bad" : ""}">${esc(OUTCOME[e.outcome] || e.outcome)}</td>
+    <td>${esc(e.detail || "")}</td></tr>`).join("")
+    : `<tr><td colspan="5" class="muted">Nenhum evento registrado.</td></tr>`;
+}
+
+document.getElementById("waToggle").addEventListener("click", async () => {
+  const path = waPaused ? "/api/whatsapp/automation/resume" : "/api/whatsapp/automation/pause";
+  if (!waPaused || confirm("Retomar a automação? Os pedidos pendentes voltam para o n8n.")) {
+    const res = await fetch(path, { method: "POST", headers: { "X-API-Key": keyInput.value } });
+    if (!res.ok) { document.getElementById("msg").textContent = `Erro ${res.status} ao alterar a automação.`; return; }
+    load();
+  }
+});
+
+document.getElementById("bars").addEventListener("mousemove", e => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.style.display = "none"; return; }
+  tip.textContent = t.dataset.tip;
+  tip.style.display = "block";
+  tip.style.left = (e.clientX + 12) + "px";
+  tip.style.top = (e.clientY + 12) + "px";
+});
+document.getElementById("bars").addEventListener("mouseleave", () => { tip.style.display = "none"; });
+document.getElementById("auth").addEventListener("submit", e => { e.preventDefault(); load(); });
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>

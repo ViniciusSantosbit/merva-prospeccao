@@ -1,0 +1,621 @@
+{
+  "name": "MERVA - WhatsApp: executar envio",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "merva/whatsapp/enviar",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "name": "Pedido do backend",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "MERVA -> n8n (webhook)"
+        }
+      },
+      "webhookId": "merva-whatsapp-enviar"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://api:8000/api/whatsapp/requests/{{ encodeURIComponent($json.body.request_key) }}/preflight",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "name": "Preflight",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "MERVA API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.allowed === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Liberado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Preflight').first().json.dry_run === true || $env.WHATSAPP_DRY_RUN !== 'false' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Simulação?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://api:8000/api/whatsapp/requests/{{ encodeURIComponent($('Preflight').first().json.request_key) }}/result",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ outcome: 'simulated', error: 'modo simulação (dry-run): nada foi enviado à Meta' }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "name": "Resultado: simulado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "MERVA API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Preflight').first().json.type === 'template' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "É template?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/{{ $env.GRAPH_API_VERSION }}/{{ $env.WHATSAPP_WABA_ID }}/message_templates",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "name,status,language,category"
+            },
+            {
+              "name": "name",
+              "value": "={{ $('Preflight').first().json.template_name }}"
+            },
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "name": "Consultar template na Meta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -40
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "WhatsApp Cloud API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// A Meta é a fonte da verdade sobre a aprovação do template.\nconst p = $('Preflight').first().json;\nconst r = $input.first().json;\nconst list = (r.body && r.body.data) || [];\nconst match = list.find(t => t.name === p.template_name && t.language === p.language);\nlet status;\nif (match) status = String(match.status || '').toUpperCase();\nelse if (r.statusCode === 200) status = 'NAO_ENCONTRADO';\nelse status = `CONSULTA_FALHOU (HTTP ${r.statusCode ?? 'sem resposta'})`;\nreturn [{ json: { request_key: p.request_key, approved: status === 'APPROVED', template_status: status } }];\n"
+      },
+      "name": "Conferir status do template",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.approved === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Template aprovado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://api:8000/api/whatsapp/requests/{{ encodeURIComponent($json.request_key) }}/result",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ outcome: 'blocked', error: 'template não está aprovado na Meta: ' + $json.template_status }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "name": "Resultado: template bloqueado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "MERVA API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Corpo da chamada /messages. Só templates aprovados na prospecção; texto livre só em resposta aprovada.\nconst p = $('Preflight').first().json;\nlet payload;\nif (p.type === 'template') {\n  const template = { name: p.template_name, language: { code: p.language } };\n  if (p.params && p.params.length) {\n    template.components = [{ type: 'body', parameters: p.params.map(t => ({ type: 'text', text: String(t) })) }];\n  }\n  payload = { messaging_product: 'whatsapp', recipient_type: 'individual', to: p.to, type: 'template', template };\n} else {\n  payload = { messaging_product: 'whatsapp', recipient_type: 'individual', to: p.to, type: 'text',\n              text: { body: p.body, preview_url: false } };\n}\nreturn [{ json: { request_key: p.request_key, payload } }];\n"
+      },
+      "name": "Montar mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/{{ $env.GRAPH_API_VERSION }}/{{ $env.WHATSAPP_PHONE_NUMBER_ID }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Montar mensagem').first().json.payload) }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "name": "Enviar à Meta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        120
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "WhatsApp Cloud API"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide: enviado, nova tentativa (só falha temporária) ou falha definitiva.\nconst MAX_TENTATIVAS = 3;\nconst NUNCA_REPETIR = [131048, 131056, 368, 131047, 131026, 132001];  // limites de spam, bloqueios, janela 24h, número inválido, template\nconst r = $input.first().json;\nconst key = $('Preflight').first().json.request_key;\nconst attempt = $runIndex + 1;\nconst status = r.statusCode;\nconst body = r.body || {};\nconst err = body.error || {};\nconst messageId = body.messages && body.messages[0] && body.messages[0].id;\n\nif (status >= 200 && status < 300 && messageId) {\n  return [{ json: { request_key: key, retry: false, outcome: 'sent', message_id: messageId, http_status: status, attempts: attempt } }];\n}\nconst detail = err.message ? `${err.code ?? ''} ${err.message}`.trim()\n             : (r.error && r.error.message) || 'sem resposta da Meta';\n// Sem código HTTP (timeout/conexão) não há como saber se a Meta aceitou: não repete, para não duplicar.\nconst temporaria = status && !NUNCA_REPETIR.includes(err.code) && (status >= 500 || status === 429 || err.code === 130429);\nif (temporaria && attempt < MAX_TENTATIVAS) {\n  return [{ json: { request_key: key, retry: true, attempts: attempt, wait_seconds: 15 * 2 ** (attempt - 1), http_status: status, error: detail } }];\n}\nconst sufixo = status ? '' : ' (verifique no WhatsApp Manager antes de reenviar)';\nreturn [{ json: { request_key: key, retry: false, outcome: 'failed', http_status: status ?? null, attempts: attempt, error: String(detail + sufixo).slice(0, 500) } }];\n"
+      },
+      "name": "Classificar resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.retry === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Tentar de novo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.wait_seconds }}",
+        "unit": "seconds"
+      },
+      "name": "Aguardar (backoff)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        0
+      ],
+      "webhookId": "merva-whatsapp-backoff"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://api:8000/api/whatsapp/requests/{{ encodeURIComponent($json.request_key) }}/result",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ outcome: $json.outcome, message_id: $json.message_id ?? null, error: $json.error ?? null, http_status: $json.http_status ?? null, attempts: $json.attempts }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "name": "Registrar resultado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "MERVA API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Pedido do backend": {
+      "main": [
+        [
+          {
+            "node": "Preflight",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preflight": {
+      "main": [
+        [
+          {
+            "node": "Liberado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Liberado?": {
+      "main": [
+        [
+          {
+            "node": "Simulação?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Simulação?": {
+      "main": [
+        [
+          {
+            "node": "Resultado: simulado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "É template?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É template?": {
+      "main": [
+        [
+          {
+            "node": "Consultar template na Meta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Montar mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar template na Meta": {
+      "main": [
+        [
+          {
+            "node": "Conferir status do template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir status do template": {
+      "main": [
+        [
+          {
+            "node": "Template aprovado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Template aprovado?": {
+      "main": [
+        [
+          {
+            "node": "Montar mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resultado: template bloqueado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar mensagem": {
+      "main": [
+        [
+          {
+            "node": "Enviar à Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar à Meta": {
+      "main": [
+        [
+          {
+            "node": "Classificar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classificar resposta": {
+      "main": [
+        [
+          {
+            "node": "Tentar de novo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tentar de novo?": {
+      "main": [
+        [
+          {
+            "node": "Aguardar (backoff)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar (backoff)": {
+      "main": [
+        [
+          {
+            "node": "Enviar à Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "America/Sao_Paulo",
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all"
+  }
+}

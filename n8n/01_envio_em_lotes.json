@@ -1,0 +1,94 @@
+{
+  "name": "MERVA - Envio de prospecção em lotes",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10,14,16 * * 1-5"
+            }
+          ]
+        }
+      },
+      "name": "Dias úteis 10h, 14h e 16h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/api/send-batch",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"template_id\": 1,\n  \"limit\": 3,\n  \"dry_run\": true\n}",
+        "options": {}
+      },
+      "name": "Enviar lote (e-mail)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 0],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "MERVA API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "falhas",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Teve falha?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [520, 0]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Lote com ' + $json.failed + ' falha(s) de envio. Veja /api/contacts e o log da API.' }}"
+      },
+      "name": "Alertar falha",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [780, -80]
+    }
+  ],
+  "connections": {
+    "Dias úteis 10h, 14h e 16h": {
+      "main": [[{ "node": "Enviar lote (e-mail)", "type": "main", "index": 0 }]]
+    },
+    "Enviar lote (e-mail)": {
+      "main": [[{ "node": "Teve falha?", "type": "main", "index": 0 }]]
+    },
+    "Teve falha?": {
+      "main": [[{ "node": "Alertar falha", "type": "main", "index": 0 }], []]
+    }
+  },
+  "settings": {
+    "timezone": "America/Sao_Paulo"
+  }
+}

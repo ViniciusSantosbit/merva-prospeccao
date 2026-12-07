@@ -1,0 +1,27 @@
+services:
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: sqlite:////app/data/merva.db
+    volumes:
+      - ./data:/app/data
+    # Só na máquina local. Para o webhook do WhatsApp, publique via proxy HTTPS (ver README).
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n
+    # Fuso, dry-run, IDs da conta e App Secret. O token da Meta fica na credencial do n8n, não aqui.
+    env_file: .env.n8n
+    volumes:
+      - n8n_data:/home/node/.n8n
+    ports:
+      - "127.0.0.1:5678:5678"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  n8n_data:

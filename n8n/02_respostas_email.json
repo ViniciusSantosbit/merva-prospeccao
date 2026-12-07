@@ -1,0 +1,53 @@
+{
+  "name": "MERVA - Respostas por e-mail",
+  "nodes": [
+    {
+      "parameters": {
+        "mailbox": "INBOX",
+        "postProcessAction": "read",
+        "format": "resolved",
+        "options": {}
+      },
+      "name": "Nova resposta na caixa",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "credentials": {
+        "imap": {
+          "id": "",
+          "name": "Caixa de prospecção (IMAP)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/api/inbound/email",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from_address: $json.from.value[0].address, subject: $json.subject || '', text: $json.text || '', message_id: $json.messageId || null }) }}",
+        "options": {}
+      },
+      "name": "Registrar resposta na API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 0],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "MERVA API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Nova resposta na caixa": {
+      "main": [[{ "node": "Registrar resposta na API", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "timezone": "America/Sao_Paulo"
+  }
+}
